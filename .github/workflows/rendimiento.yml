@@ -1,0 +1,76 @@
+# Evaluación del rendimiento sobre infraestructura real (sección 30.5)
+#   k6 contra la API de PREPRODUCCIÓN (Render + TiDB Cloud) con los mismos umbrales (SLO) del pipeline.
+#   Se ejecuta antes de cada versión (cambios en el script de carga), cada lunes y de forma manual.
+name: Rendimiento en preproducción
+
+on:
+  workflow_dispatch:
+    inputs:
+      vus:
+        description: 'Usuarios virtuales'
+        default: '20'
+      duracion:
+        description: 'Duración de la carga sostenida'
+        default: '2m'
+  push:
+    branches: [develop]
+    paths: ['.github/workflows/rendimiento.yml', 'tests/rendimiento/**']
+  schedule:
+    - cron: '0 15 * * 1'   # lunes 09:00 (hora del centro de México)
+
+permissions:
+  contents: read
+
+jobs:
+  k6-preproduccion:
+    name: k6 contra preproducción
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      API: ${{ vars.STAGING_API_URL }}
+      VUS: ${{ inputs.vus || '20' }}
+      HOLD: ${{ inputs.duracion || '2m' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Despertar el servicio (plan gratuito de Render)
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS --max-time 20 "$API/api/health"; then echo; exit 0; fi
+            echo "intento $i: aún no responde"; sleep 10
+          done
+          exit 1
+      - name: Prueba de carga k6 (${{ env.VUS }} usuarios, ${{ env.HOLD }})
+        id: k6
+        continue-on-error: true
+        run: |
+          mkdir -p resultados-rendimiento
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/tests/rendimiento:/scripts" -v "$PWD/resultados-rendimiento:/out" -w /out \
+            -e BASE_URL="$API" -e VUS="$VUS" -e HOLD="$HOLD" -e RAMP=30s \
+            grafana/k6:0.54.0 run --quiet /scripts/carga.js 2>&1 | tee resultados-rendimiento/k6.txt
+          exit "${PIPESTATUS[0]}"
+      - name: Métricas de la API después de la prueba
+        if: always()
+        env: { METRICS_TOKEN: '${{ secrets.METRICS_TOKEN }}' }
+        run: |
+          curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" "$API/api/metrics" > resultados-rendimiento/metricas.prom || echo "sin acceso a /api/metrics"
+          curl -fsS "$API/api/health" > resultados-rendimiento/health.json || true
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "### Rendimiento en preproducción — $API"
+            echo '```'
+            cat resultados-rendimiento/k6-resumen.txt 2>/dev/null || tail -40 resultados-rendimiento/k6.txt
+            cat resultados-rendimiento/health.json 2>/dev/null; echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rendimiento-preproduccion
+          path: resultados-rendimiento/
+      - name: Resultado frente a los SLO
+        if: steps.k6.outcome == 'failure'
+        run: |
+          echo "::error::k6 no cumplió uno o más umbrales (SLO). Revisa el resumen y aplica las acciones de la sección 30.5."
+          exit 1
