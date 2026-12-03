@@ -26,7 +26,7 @@ const Database = require('../database');
         }
     }
     if (!/^[A-Za-z0-9_]+$/.test(cfg.database)) throw new Error(`Nombre de base inválido: ${cfg.database}`);
-    await conn.query(`CREATE DATABASE IF NOT EXISTS \`${cfg.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`);
+    await conn.query(`CREATE DATABASE IF NOT EXISTS \`${cfg.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci`);
     await conn.query(`USE \`${cfg.database}\``);
     const archivos = ['schema.sql', 'seed.sql'];
     if (String(process.env.SEED_DEMO).toLowerCase() === 'true') {
