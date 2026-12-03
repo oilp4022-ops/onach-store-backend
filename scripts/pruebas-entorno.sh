@@ -13,7 +13,7 @@ echo "════ 2/3 Pruebas de API con MySQL real ════"
 BASE_URL="$API" DB_HOST=127.0.0.1 DB_PORT="${DB_PORT_HOST:-3307}" DB_PASSWORD="${DB_PASSWORD:-onach_pruebas}" \
   npm run --silent test:entorno 2>&1 | tee "$OUT/api-entorno.txt" || estado=1
 echo "════ 3/3 Prueba de carga (k6) ════"
-docker run --rm --network host -v "$PWD/tests/rendimiento:/scripts" -v "$PWD/$OUT:/out" -w /out \
+docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/tests/rendimiento:/scripts" -v "$PWD/$OUT:/out" -w /out \
   -e BASE_URL="$API" -e VUS="${K6_VUS:-50}" -e HOLD="${K6_HOLD:-1m}" grafana/k6:0.54.0 run --quiet /scripts/carga.js \
   2>&1 | tee "$OUT/k6.txt" || estado=1
 curl -fsS "$API/api/metrics" > "$OUT/metricas.prom" || true
