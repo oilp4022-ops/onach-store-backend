@@ -8,13 +8,16 @@ const { validatePassword } = require('../utils/passwordPolicy');
 const db = Database.getInstance();
 const secretKey = process.env.JWT_SECRET;
 
-const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-    }
-});
+// EMAIL_TRANSPORT=log (entorno de pruebas) no envía correos: los serializa y los deja en el log.
+const transporter = String(process.env.EMAIL_TRANSPORT).toLowerCase() === 'log'
+    ? nodemailer.createTransport({ jsonTransport: true })
+    : nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+            user: process.env.EMAIL_USER,
+            pass: process.env.EMAIL_PASS
+        }
+    });
 
 const unwrap = (results) => {
     if (!results) return [];
