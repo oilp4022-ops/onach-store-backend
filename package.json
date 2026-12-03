@@ -1,6 +1,6 @@
 {
   "name": "onach-urban-store",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Onach Urban Store - API REST y frontend de comercio electrónico de ropa urbana",
   "main": "server.js",
   "scripts": {

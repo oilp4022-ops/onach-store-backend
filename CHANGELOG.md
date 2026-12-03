@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 
 ## [Sin liberar]
 
+## [1.1.0] — 2026-12-03 · Plan de mejora (Unidad III)
+
+### Agregado
+- Gestión de pedidos para administración (RF-13, CP-14): `GET /api/admin/orders` y `PATCH /api/admin/orders/:id/estado` con transiciones válidas (pagado → enviado → entregado, cancelación con devolución de inventario), auditoría, log `order_status_changed` y métrica `onach_order_status_changes_total`; sección «Gestión de Pedidos» en el panel.
+- Prueba de rendimiento con k6 contra preproducción (`rendimiento.yml`), semanal y antes de cada versión.
+
 ## [1.0.0] — 2026-12-03 · Unidad III (liberación, despliegue y monitoreo)
 
 ### Agregado
