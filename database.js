@@ -4,14 +4,14 @@ const metricas = () => require('./observabilidad/metricas');
 
 /**
  * Configuración de conexión según el entorno (local, pruebas, preproducción, producción).
- * DB_SSL=true activa TLS, requerido por proveedores administrados como Aiven.
+ * DB_SSL=true activa TLS, requerido por proveedores administrados (TiDB Cloud, Aiven…).
  * DB_CA_CERT (opcional) contiene el certificado de la CA en PEM para verificar el servidor.
  */
 function configuracion() {
+    // TLS verificado con las CA del sistema (TiDB Cloud usa certificados públicos);
+    // DB_CA_CERT permite indicar una CA propia en PEM (p. ej. Aiven).
     const ssl = String(process.env.DB_SSL || '').toLowerCase() === 'true'
-        ? (process.env.DB_CA_CERT
-            ? { ca: process.env.DB_CA_CERT.replace(/\\n/g, '\n'), rejectUnauthorized: true }
-            : { rejectUnauthorized: false })
+        ? { minVersion: 'TLSv1.2', rejectUnauthorized: true, ...(process.env.DB_CA_CERT ? { ca: process.env.DB_CA_CERT.replace(/\\n/g, '\n') } : {}) }
         : undefined;
     return {
         host: process.env.DB_HOST || '127.0.0.1',

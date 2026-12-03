@@ -16,7 +16,8 @@ const Database = require('../database');
     let conn;
     for (let i = 1; i <= intentos; i++) {
         try {
-            conn = await mysql.createConnection({ ...cfg, multipleStatements: true });
+            // Se conecta sin base para poder crearla (un mismo servidor aloja preproducción y producción)
+            conn = await mysql.createConnection({ ...cfg, database: undefined, multipleStatements: true });
             break;
         } catch (err) {
             if (i === intentos) throw err;
@@ -24,8 +25,14 @@ const Database = require('../database');
             await new Promise((r) => setTimeout(r, 2000));
         }
     }
+    if (!/^[A-Za-z0-9_]+$/.test(cfg.database)) throw new Error(`Nombre de base inválido: ${cfg.database}`);
+    await conn.query(`CREATE DATABASE IF NOT EXISTS \`${cfg.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci`);
+    await conn.query(`USE \`${cfg.database}\``);
     const archivos = ['schema.sql', 'seed.sql'];
-    if (String(process.env.SEED_DEMO).toLowerCase() === 'true') archivos.push('seed-demo.sql');
+    if (String(process.env.SEED_DEMO).toLowerCase() === 'true') {
+        if ((process.env.APP_ENV || '').startsWith('prod')) throw new Error('SEED_DEMO no está permitido en producción');
+        archivos.push('seed-demo.sql');
+    }
     for (const f of archivos) {
         await conn.query(fs.readFileSync(path.join(__dirname, '..', 'database', f), 'utf8'));
         console.log(`✔ ${f} aplicado`);
