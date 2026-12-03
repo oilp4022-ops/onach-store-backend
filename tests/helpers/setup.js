@@ -29,6 +29,18 @@ Database.prototype.query = async function (sql, params = []) {
     consultas.push({ sql, params });
     return manejador(sql, params);
 };
+// Las transacciones usan el mismo doble: se registra BEGIN/COMMIT/ROLLBACK para verificarlas
+Database.prototype.transaction = async function (fn) {
+    consultas.push({ sql: 'BEGIN', params: [] });
+    try {
+        const r = await fn({ query: (sql, params = []) => Database.prototype.query.call(this, sql, params) });
+        consultas.push({ sql: 'COMMIT', params: [] });
+        return r;
+    } catch (err) {
+        consultas.push({ sql: 'ROLLBACK', params: [] });
+        throw err;
+    }
+};
 
 const fetchOriginal = global.fetch;
 let captchaValido = true;
