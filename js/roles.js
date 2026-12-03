@@ -1,4 +1,4 @@
-const ROLES_API_URL = ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:3006/api' : 'https://onach-api.onrender.com/api') + '/roles';
+const ROLES_API_URL = window.ONACH_API_BASE + '/roles';
 const getRoleToken = () => localStorage.getItem('onachStoreToken');
 
 const roleHeaders = (json = false) => {

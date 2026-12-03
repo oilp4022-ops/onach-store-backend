@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const mfaWrapper = document.getElementById('mfa-wrapper');
     
     // CORRECCIÓN: El puerto correcto hacia tu Node.js
-    const API_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:3006' : 'https://onach-api.onrender.com'; 
+    const API_URL = window.ONACH_CONFIG.apiUrl; 
     let temporalUserId = null; 
 
     // --- LÓGICA PARA MOSTRAR/OCULTAR CONTRASEÑAS ---
