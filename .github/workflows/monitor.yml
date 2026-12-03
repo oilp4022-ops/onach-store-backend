@@ -1,0 +1,41 @@
+# Monitoreo sintético de Onach Urban Store
+# Cada 15 minutos consulta /api/health, el catálogo, el frontend y /api/metrics de producción y preproducción.
+# Si producción no está disponible el job falla y GitHub notifica por correo; el historial queda como artefacto.
+name: Monitor Onach Urban Store
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  monitor:
+    name: Verificar ${{ matrix.entorno }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - entorno: produccion
+            api: PROD_API_URL
+            front: PROD_FRONTEND_URL
+          - entorno: preproduccion
+            api: STAGING_API_URL
+            front: STAGING_FRONTEND_URL
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Sondeo sintético
+        # Preproducción (Render gratuito se suspende sin tráfico) solo se sondea en ejecuciones manuales
+        if: ${{ vars[matrix.api] != '' && (matrix.entorno == 'produccion' || github.event_name == 'workflow_dispatch') }}
+        env:
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+        run: node scripts/monitor.js "${{ matrix.entorno }}" "${{ vars[matrix.api] }}" "${{ vars[matrix.front] }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: monitoreo-${{ matrix.entorno }}-${{ github.run_number }}
+          path: monitoreo.jsonl
+          if-no-files-found: ignore
+          retention-days: 30

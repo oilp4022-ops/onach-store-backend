@@ -43,6 +43,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('sessions-container').innerHTML = '<p style="color:red;">Error al cargar las sesiones.</p>';
     }
 
+    // 3b. Historial de pedidos (RF-10)
+    try {
+        const pedidos = await API.request('/orders', 'GET');
+        const cont = document.getElementById('orders-container');
+        cont.innerHTML = pedidos.length === 0 ? '<p>Aún no tienes pedidos.</p>' : pedidos.map((p) => `
+            <div class="session-item">
+                <div class="session-info">
+                    <h4>${p.folio} · $${p.total.toFixed(2)} · <span class="current-badge">${p.estado}</span></h4>
+                    <p>${new Date(p.fecha).toLocaleString('es-MX')} — ${p.articulos.map((a) => `${a.cantidad} × ${a.nombre} (${a.talla})`).join(', ')}</p>
+                </div>
+            </div>`).join('');
+    } catch (error) {
+        document.getElementById('orders-container').innerHTML = '<p style="color:red;">Error al cargar los pedidos.</p>';
+    }
+
     // 4. Lógica para Cerrar Sesión
     document.getElementById('logout-btn').addEventListener('click', async () => {
         if (!confirm('¿Estás seguro de que deseas cerrar sesión?')) return;

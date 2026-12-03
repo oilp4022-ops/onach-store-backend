@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+    <script src="js/config.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Recuperar Contraseña - Onach Store</title>
@@ -55,7 +56,7 @@
     </main>
 
     <script>
-        const API_URL = 'http://localhost:3006';
+        const API_URL = window.ONACH_CONFIG.apiUrl; // antes fijo a localhost: fallaba en producción
         let savedEmail = '';
 
         document.getElementById('forgot-form').addEventListener('submit', async (e) => {

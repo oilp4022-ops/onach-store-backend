@@ -1,0 +1,24 @@
+# Configuración de Netlify para el frontend (el pipeline publica la carpeta dist/ ya generada)
+# Normalmente se despliega desde GitHub Actions con netlify-cli; si Netlify construye por su cuenta,
+# usa el mismo script de empaquetado (definir API_URL en las variables del sitio).
+[build]
+  publish = "dist"
+  command = "bash scripts/empaquetar-frontend.sh"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/js/config.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/imagenes/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"

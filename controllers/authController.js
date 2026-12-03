@@ -7,14 +7,19 @@ const { validatePassword } = require('../utils/passwordPolicy');
 
 const db = Database.getInstance();
 const secretKey = process.env.JWT_SECRET;
+const logger = require('../observabilidad/logger');
+const metricas = require('../observabilidad/metricas');
 
-const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-    }
-});
+// EMAIL_TRANSPORT=log (entorno de pruebas) no envía correos: los serializa y los deja en el log.
+const transporter = String(process.env.EMAIL_TRANSPORT).toLowerCase() === 'log'
+    ? nodemailer.createTransport({ jsonTransport: true })
+    : nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+            user: process.env.EMAIL_USER,
+            pass: process.env.EMAIL_PASS
+        }
+    });
 
 const unwrap = (results) => {
     if (!results) return [];
@@ -146,13 +151,14 @@ const register = async (req, res) => {
                     </div>`
             });
         } catch (mailError) {
-            console.error('❌ No fue posible enviar el correo de activación:', mailError.message);
+            logger.error('activation_email_failed', { err: mailError });
             return res.status(503).json({ error: 'Usuario creado como inactivo, pero no fue posible enviar el correo de activación. Verifica EMAIL_USER y EMAIL_PASS.' });
         }
 
+        logger.info('user_registered', { role: 'cliente' });
         return res.status(201).json({ message: 'Registro exitoso. Revisa tu correo y pulsa el enlace de activación.' });
     } catch (err) {
-        console.error('Error Registro:', err);
+        logger.error('register_error', { err });
         return res.status(500).json({ error: 'Error interno del servidor al registrar.' });
     }
 };
@@ -182,20 +188,31 @@ const login = async (req, res) => {
 
         const results = unwrap(await db.query('SELECT * FROM clientes WHERE LOWER(email) = ?', [normalizedEmail]));
         // Mensaje genérico: no revelar si el correo existe (CP-04, enumeración de usuarios)
-        if (results.length === 0) return res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
+        if (results.length === 0) {
+            metricas.logins.inc({ result: 'fallido' });
+            logger.warn('login_failed', { reason: 'usuario_inexistente' });
+            return res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
+        }
         const user = results[0];
 
         if (user.estado === 'inactivo') return res.status(403).json({ error: 'Tu cuenta no está activa. Revisa tu correo electrónico.' });
-        if (user.bloqueo_hasta && new Date(user.bloqueo_hasta) > new Date()) return res.status(403).json({ error: 'Cuenta bloqueada temporalmente por múltiples intentos.' });
+        if (user.bloqueo_hasta && new Date(user.bloqueo_hasta) > new Date()) {
+            metricas.logins.inc({ result: 'bloqueado' });
+            logger.warn('login_blocked', { userId: user.id_cliente });
+            return res.status(403).json({ error: 'Cuenta bloqueada temporalmente por múltiples intentos.' });
+        }
 
         const isMatch = await bcrypt.compare(password, user.password_hash);
         if (!isMatch) {
             const intentos = Number(user.intentos_fallidos || 0) + 1;
             if (intentos >= 5) {
                 await db.query('UPDATE clientes SET intentos_fallidos = ?, bloqueo_hasta = DATE_ADD(NOW(), INTERVAL 15 MINUTE) WHERE id_cliente = ?', [intentos, user.id_cliente]);
+                logger.warn('account_locked', { userId: user.id_cliente, attempts: intentos, minutes: 15 });
             } else {
                 await db.query('UPDATE clientes SET intentos_fallidos = ? WHERE id_cliente = ?', [intentos, user.id_cliente]);
             }
+            metricas.logins.inc({ result: 'fallido' });
+            logger.warn('login_failed', { reason: 'password_incorrecto', userId: user.id_cliente, attempts: intentos });
             return res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
         }
 
@@ -214,13 +231,15 @@ const login = async (req, res) => {
             });
         } catch (mailErr) {
             await db.query('UPDATE mfa_codes SET usado = TRUE WHERE id_cliente = ? AND codigo_secreto = ?', [user.id_cliente, mfaCode]);
-            console.error('❌ No fue posible enviar el correo MFA:', mailErr.message);
+            logger.error('mfa_email_failed', { userId: user.id_cliente, err: mailErr });
             return res.status(503).json({ error: 'No fue posible enviar el código MFA. Verifica la configuración del correo.' });
         }
 
+        metricas.logins.inc({ result: 'mfa_enviado' });
+        logger.info('mfa_sent', { userId: user.id_cliente });
         return res.json({ requireMFA: true, userId: user.id_cliente });
     } catch (err) {
-        console.error('Error en Login:', err);
+        logger.error('login_error', { err });
         return res.status(500).json({ error: 'Error al procesar el inicio de sesión.' });
     }
 };
@@ -243,6 +262,8 @@ const verifyMFA = async (req, res) => {
         const token = jwt.sign({ id: userId, role: userResults[0].rol, sessionId }, secretKey, { expiresIn: '15m' });
         const refreshToken = await createRefreshToken(userId, sessionId);
 
+        metricas.logins.inc({ result: 'exitoso' });
+        logger.info('login_success', { userId: Number(userId), role: userResults[0].rol });
         return res.json({ token, refreshToken, userName: userResults[0].nombre, role: userResults[0].rol });
     } catch (err) {
         console.error('Error verificando MFA:', err);

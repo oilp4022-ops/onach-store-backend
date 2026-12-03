@@ -1,0 +1,62 @@
+# Render Blueprint - servicios de la API de Onach Urban Store (preproducción y producción).
+# Base de datos: TiDB Cloud Starter (MySQL compatible, puerto 4000, TLS).
+# Ambos ejecutan la imagen publicada por el pipeline en GitHub Container Registry; el pipeline
+# indica qué etiqueta desplegar mediante el deploy hook de cada servicio (scripts/desplegar-render.sh).
+services:
+  - type: web
+    name: onach-api-preproduccion
+    runtime: image
+    image:
+      url: ghcr.io/oilp4022-ops/onach-api:develop
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - { key: APP_ENV, value: preproduccion }
+      - { key: PORT, value: "3006" }
+      - { key: LOG_LEVEL, value: debug }
+      - { key: DB_HOST, sync: false }
+      - { key: DB_PORT, value: "4000" }
+      - { key: DB_USER, sync: false }
+      - { key: DB_PASSWORD, sync: false }
+      - { key: DB_NAME, value: onach_preproduccion }
+      - { key: DB_SSL, value: "true" }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: METRICS_TOKEN, sync: false }
+      - { key: CORS_ORIGINS, value: "https://preproduccion--onach-urban-store.netlify.app" }
+      - { key: RECAPTCHA_SECRET, sync: false }
+      - { key: EMAIL_USER, sync: false }
+      - { key: EMAIL_PASS, sync: false }
+      - { key: BACKEND_PUBLIC_URL, sync: false }
+      - { key: FRONTEND_PUBLIC_URL, value: "https://preproduccion--onach-urban-store.netlify.app" }
+
+  - type: web
+    # Nombre distinto del servicio Node anterior (onach-api), que se suspende al migrar
+    name: onach-api-produccion
+    runtime: image
+    image:
+      # Etiqueta inicial existente; cada liberación despliega su versión (imgURL=...:X.Y.Z) por deploy hook
+      url: ghcr.io/oilp4022-ops/onach-api:develop
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - { key: APP_ENV, value: produccion }
+      - { key: PORT, value: "3006" }
+      - { key: LOG_LEVEL, value: info }
+      - { key: DB_HOST, sync: false }
+      - { key: DB_PORT, value: "4000" }
+      - { key: DB_USER, sync: false }
+      - { key: DB_PASSWORD, sync: false }
+      - { key: DB_NAME, value: onach_produccion }
+      - { key: DB_SSL, value: "true" }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: METRICS_TOKEN, sync: false }
+      - { key: CORS_ORIGINS, value: "https://onach-urban-store.netlify.app" }
+      - { key: RECAPTCHA_SECRET, sync: false }
+      - { key: EMAIL_USER, sync: false }
+      - { key: EMAIL_PASS, sync: false }
+      - { key: BACKEND_PUBLIC_URL, sync: false }
+      - { key: FRONTEND_PUBLIC_URL, value: "https://onach-urban-store.netlify.app" }

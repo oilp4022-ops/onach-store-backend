@@ -1,0 +1,220 @@
+# Pipeline de liberación y despliegue continuo (CD) - Onach Urban Store
+#   push a develop        -> artefactos -> entorno de pruebas -> PREPRODUCCIÓN (automático)
+#   etiqueta vX.Y.Z        -> artefactos -> entorno de pruebas -> PRODUCCIÓN (requiere aprobación manual)
+#   ejecución manual       -> redespliega una imagen existente en el entorno elegido (rollback)
+name: CD Onach Urban Store
+
+on:
+  push:
+    branches: [develop]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: 'Entorno a desplegar'
+        type: choice
+        options: [preproduccion, produccion]
+        required: true
+      imagen:
+        description: 'Etiqueta de imagen existente para rollback (p. ej. 1.0.0 o sha-abc1234); vacío = construir el commit actual'
+        required: false
+
+concurrency:
+  group: cd-${{ github.ref }}-${{ inputs.entorno || 'auto' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRO: ghcr.io
+  IMAGEN: ghcr.io/${{ github.repository_owner }}/onach-api
+
+jobs:
+  # ──────────────────────────────────────────────────────────────── 1. ARTEFACTOS
+  artefactos:
+    name: 1. Construir y publicar artefactos
+    if: ${{ !inputs.imagen }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      etiqueta: ${{ steps.meta.outputs.etiqueta }}
+      imagen: ${{ steps.meta.outputs.imagen }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Calcular versión y etiquetas
+        id: meta
+        run: |
+          BASE=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION="${GITHUB_REF_NAME#v}"; ETIQUETA="$VERSION"; CANAL=latest
+          else VERSION="${BASE}-dev.${GITHUB_RUN_NUMBER}"; ETIQUETA="sha-${GITHUB_SHA::7}"; CANAL=develop; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"; echo "etiqueta=$ETIQUETA" >> "$GITHUB_OUTPUT"
+          echo "canal=$CANAL" >> "$GITHUB_OUTPUT"; echo "imagen=${IMAGEN,,}:$ETIQUETA" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRO }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Construir imagen de la API
+        run: |
+          docker build --build-arg APP_VERSION=${{ steps.meta.outputs.version }} --build-arg GIT_SHA=$GITHUB_SHA \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=$GITHUB_SHA \
+            -t ${{ steps.meta.outputs.imagen }} -t ${IMAGEN,,}:${{ steps.meta.outputs.canal }} .
+      - name: Publicar imagen en GitHub Container Registry
+        run: |
+          docker push ${{ steps.meta.outputs.imagen }}
+          docker push ${IMAGEN,,}:${{ steps.meta.outputs.canal }}
+          echo "### Artefactos" >> $GITHUB_STEP_SUMMARY
+          echo "- Imagen: \`${{ steps.meta.outputs.imagen }}\` (versión ${{ steps.meta.outputs.version }})" >> $GITHUB_STEP_SUMMARY
+      - name: Empaquetar frontend
+        run: bash scripts/empaquetar-frontend.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-${{ steps.meta.outputs.etiqueta }}
+          path: dist/
+          retention-days: 30
+
+  # ──────────────────────────────────────────────────────────────── 2. ENTORNO DE PRUEBAS
+  entorno-pruebas:
+    name: 2. Entorno de pruebas (API + MySQL reales)
+    needs: artefactos
+    runs-on: ubuntu-latest
+    env:
+      API_IMAGE: ${{ needs.artefactos.outputs.imagen }}
+      GIT_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRO }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generar entorno de liberación (MySQL 8 + migración + API desde la imagen publicada)
+        run: bash scripts/generar-entorno.sh "$API_IMAGE"
+      - name: Pruebas en el entorno (humo, API con BD real, carga k6)
+        run: bash scripts/pruebas-entorno.sh
+      - name: Resumen
+        if: always()
+        run: |
+          echo "### Entorno de pruebas" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          grep -hE "^(✔|✖) SM-|^ℹ (tests|pass|fail)" resultados-entorno/humo.txt resultados-entorno/api-entorno.txt >> $GITHUB_STEP_SUMMARY || true
+          cat resultados-entorno/k6-resumen.txt >> $GITHUB_STEP_SUMMARY || true
+          echo '```' >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencias-entorno-pruebas
+          path: resultados-entorno/
+      - name: Destruir entorno
+        if: always()
+        run: docker compose down -v
+
+  # ──────────────────────────────────────────────────────────────── 3. PREPRODUCCIÓN
+  preproduccion:
+    name: 3. Desplegar en preproducción
+    needs: [artefactos, entorno-pruebas]
+    if: ${{ github.ref == 'refs/heads/develop' && (github.event_name == 'push' || inputs.entorno == 'preproduccion') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: preproduccion
+      url: ${{ vars.FRONTEND_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - name: Migrar base de datos de preproducción
+        env: { DB_HOST: '${{ secrets.DB_HOST }}', DB_PORT: '${{ secrets.DB_PORT }}', DB_USER: '${{ secrets.DB_USER }}', DB_PASSWORD: '${{ secrets.DB_PASSWORD }}', DB_NAME: '${{ vars.DB_NAME }}', DB_SSL: 'true', APP_ENV: preproduccion, DB_WAIT_RETRIES: 3 }
+        run: node scripts/migrar-bd.js
+      - name: Desplegar API en Render
+        env: { RENDER_DEPLOY_HOOK: '${{ secrets.RENDER_DEPLOY_HOOK }}' }
+        run: bash scripts/desplegar-render.sh "${{ needs.artefactos.outputs.imagen }}"
+      - name: Esperar a que Render sirva este commit
+        run: node scripts/esperar-despliegue.js "${{ vars.API_URL }}" "$GITHUB_SHA" 15
+      - name: Desplegar frontend en Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          API_URL: ${{ vars.API_URL }}
+          APP_ENV: preproduccion
+          APP_VERSION: ${{ needs.artefactos.outputs.version }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          bash scripts/empaquetar-frontend.sh
+          bash scripts/desplegar-netlify.sh preproduccion "develop ${GITHUB_SHA::7}"
+      - name: Pruebas de humo en preproducción
+        run: node scripts/smoke.js "${{ vars.API_URL }}" "${{ vars.FRONTEND_URL }}" "$GITHUB_SHA"
+      - name: Auditoría Lighthouse (rendimiento y accesibilidad)
+        continue-on-error: true
+        run: npx --yes @lhci/cli@0.14.x autorun --collect.url="${{ vars.FRONTEND_URL }}/index.html" --collect.url="${{ vars.FRONTEND_URL }}/catalogo.html" --config=lighthouserc.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-preproduccion
+          path: .lighthouseci/
+          include-hidden-files: true
+
+  # ──────────────────────────────────────────────────────────────── 4. PRODUCCIÓN
+  produccion:
+    name: 4. Desplegar en producción
+    needs: [artefactos, entorno-pruebas]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.entorno == 'produccion') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion          # Regla de protección: requiere aprobación de un revisor
+      url: ${{ vars.FRONTEND_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - name: Migrar base de datos de producción (sin usuarios demo)
+        env: { DB_HOST: '${{ secrets.DB_HOST }}', DB_PORT: '${{ secrets.DB_PORT }}', DB_USER: '${{ secrets.DB_USER }}', DB_PASSWORD: '${{ secrets.DB_PASSWORD }}', DB_NAME: '${{ vars.DB_NAME }}', DB_SSL: 'true', APP_ENV: produccion, DB_WAIT_RETRIES: 3 }
+        run: node scripts/migrar-bd.js
+      - name: Desplegar API en Render
+        env: { RENDER_DEPLOY_HOOK: '${{ secrets.RENDER_DEPLOY_HOOK }}' }
+        run: bash scripts/desplegar-render.sh "${{ needs.artefactos.outputs.imagen }}"
+      - name: Esperar a que Render sirva este commit
+        run: node scripts/esperar-despliegue.js "${{ vars.API_URL }}" "$GITHUB_SHA" 15
+      - name: Desplegar frontend en Netlify (producción)
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          API_URL: ${{ vars.API_URL }}
+          APP_ENV: produccion
+          APP_VERSION: ${{ needs.artefactos.outputs.version }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          bash scripts/empaquetar-frontend.sh
+          bash scripts/desplegar-netlify.sh produccion "release ${GITHUB_REF_NAME}"
+      - name: Pruebas de humo en producción
+        run: node scripts/smoke.js "${{ vars.API_URL }}" "${{ vars.FRONTEND_URL }}" "$GITHUB_SHA"
+      - name: Publicar GitHub Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "Onach Urban Store $GITHUB_REF_NAME" \
+            --notes "Imagen ${{ needs.artefactos.outputs.imagen }} — ver CHANGELOG.md" --verify-tag || true
+
+  # ──────────────────────────────────────────────────────────────── ROLLBACK (manual)
+  rollback:
+    name: Rollback / redespliegue de una imagen existente
+    if: ${{ inputs.imagen }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.entorno }}
+      url: ${{ vars.FRONTEND_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Redesplegar ${{ inputs.imagen }} en ${{ inputs.entorno }}
+        env: { RENDER_DEPLOY_HOOK: '${{ secrets.RENDER_DEPLOY_HOOK }}' }
+        run: bash scripts/desplegar-render.sh "${IMAGEN,,}:${{ inputs.imagen }}"
+      - name: Verificar
+        run: |
+          sleep 60
+          node scripts/smoke.js "${{ vars.API_URL }}"

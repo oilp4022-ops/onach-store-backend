@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+    <script src="js/config.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detalle de Producto - Onach Urban Store</title>
@@ -28,14 +29,14 @@
             </nav>
             <div class="header-search">
                 <form id="header-search-form">
-                    <input type="text" id="header-search-input" placeholder="Buscar...">
-                    <button type="submit"><i class="fas fa-search"></i></button>
+                    <input type="text" id="header-search-input" placeholder="Buscar..." aria-label="Buscar productos">
+                    <button type="submit" aria-label="Buscar"><i class="fas fa-search" aria-hidden="true"></i></button>
                 </form>
             </div>
             <div class="header-icons">
                 <span id="user-display-name" class="user-name-span"></span>
-                <a href="login.html" title="Iniciar Sesión"><i class="far fa-user"></i></a>
-                <div class="cart-icon-container" id="cart-btn">
+                <a href="login.html" title="Iniciar Sesión" aria-label="Iniciar Sesión"><i class="far fa-user" aria-hidden="true"></i></a>
+                <div class="cart-icon-container" id="cart-btn" role="button" tabindex="0" aria-label="Abrir carrito">
                     <i class="fas fa-shopping-bag"></i>
                     <span class="cart-count">0</span>
                 </div>
@@ -46,7 +47,7 @@
     <div class="mobile-nav-container" id="mobile-menu">
         <div class="mobile-header">
             <h3>Menú</h3>
-            <button class="close-btn" id="close-menu-btn">&times;</button>
+            <button class="close-btn" id="close-menu-btn" aria-label="Cerrar menú">&times;</button>
         </div>
         <nav class="mobile-nav">
             <a href="index.html">Inicio</a>
@@ -102,8 +103,8 @@
             </div>
             <div class="footer-social">
                 <h3>Síguenos</h3>
-                <a href="#"><i class="fab fa-facebook-f"></i></a>
-                <a href="#"><i class="fab fa-instagram"></i></a>
+                <a href="#" aria-label="Facebook de Onach"><i class="fab fa-facebook-f" aria-hidden="true"></i></a>
+                <a href="#" aria-label="Instagram de Onach"><i class="fab fa-instagram" aria-hidden="true"></i></a>
             </div>
         </div>
         <div class="footer-bottom">
@@ -115,7 +116,7 @@
         <div class="cart-modal-header">
             <img src="imagenes/logo-removebg-preview.png" alt="Logo" class="cart-modal-logo">
             <h2>Tu Carrito</h2>
-            <button class="close-cart-btn">&times;</button>
+            <button class="close-cart-btn" aria-label="Cerrar carrito">&times;</button>
         </div>
         <div class="cart-items" id="cart-items-container"></div>
         <div class="cart-summary">

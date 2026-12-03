@@ -1,7 +1,7 @@
 import { CacheSystem } from './cache.js';
 
 export class API {
-    static BASE_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:3006/api' : 'https://onach-api.onrender.com/api';
+    static BASE_URL = window.ONACH_API_BASE;
 
     static getToken() {
         return localStorage.getItem('onachStoreToken');
