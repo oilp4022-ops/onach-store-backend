@@ -106,6 +106,32 @@ describe('Entorno de liberación: API + MySQL reales', () => {
         assert.match(r.body[0].folio, /^ONC-\d{6}$/);
     });
 
+    test('ENV-10 (CP-14) el administrador envía el pedido y cancela otro: el inventario se restituye en MySQL', async () => {
+        const cli = await iniciarSesion('cliente@onach.test');
+        const adm = await iniciarSesion('admin@onach.test');
+        const lista = await api('GET', '/api/admin/orders', { token: adm.token });
+        assert.equal(lista.status, 200);
+        const pagado = lista.body.find((p) => p.estado === 'pagado');
+        assert.ok(pagado, 'existe el pedido creado en ENV-05');
+        const env = await api('PATCH', `/api/admin/orders/${pagado.id}/estado`, { token: adm.token, body: { estado: 'enviado' } });
+        assert.equal(env.status, 200);
+        const inv = await api('PATCH', `/api/admin/orders/${pagado.id}/estado`, { token: adm.token, body: { estado: 'pagado' } });
+        assert.equal(inv.status, 409);
+
+        const [[v]] = await db.query("SELECT v.id_variante, v.stock FROM variantes_producto v JOIN productos p USING (id_producto) WHERE p.nombre = 'Short Sullen Jeans' AND v.talla = 'M'");
+        await api('POST', '/api/cart', { token: cli.token, body: { variantId: v.id_variante, quantity: 2 } });
+        const compra = await api('POST', '/api/orders', { token: cli.token });
+        assert.equal(compra.status, 201, JSON.stringify(compra.body));
+        const [[tras]] = await db.query('SELECT stock FROM variantes_producto WHERE id_variante = ?', [v.id_variante]);
+        assert.equal(tras.stock, v.stock - 2);
+        const can = await api('PATCH', `/api/admin/orders/${compra.body.pedido.id}/estado`, { token: adm.token, body: { estado: 'cancelado' } });
+        assert.equal(can.status, 200);
+        const [[fin]] = await db.query('SELECT stock FROM variantes_producto WHERE id_variante = ?', [v.id_variante]);
+        assert.equal(fin.stock, v.stock, 'cancelar devuelve las 2 piezas');
+        const [[aud]] = await db.query("SELECT COUNT(*) AS n FROM audit_logs WHERE ruta LIKE '/api/admin/orders/%'");
+        assert.ok(aud.n >= 3, 'cada cambio de estado queda en la bitácora');
+    });
+
     test('ENV-08 (CP-12/15) el administrador crea un producto; el cliente recibe 403', async () => {
         const admin = await iniciarSesion('admin@onach.test');
         const cliente = await iniciarSesion('cliente@onach.test');
