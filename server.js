@@ -1,5 +1,5 @@
 // server.js - Punto de entrada: levanta la API definida en app.js
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const app = require('./app');
 
 const port = process.env.PORT || 3006;
