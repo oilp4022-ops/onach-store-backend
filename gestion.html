@@ -182,6 +182,31 @@
             </div>
         </div>
 
+        <hr style="max-width: 1000px; margin: 40px auto; border: 1px solid #ddd;">
+
+        <h2 class="section-title" style="text-align: center;">Gestión de Pedidos</h2>
+        <div class="gestion-container" style="grid-template-columns: 1fr;">
+            <div class="table-card animate-entry">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+                    <h3>Pedidos de clientes</h3>
+                    <label for="filtro-estado-pedido">Estado
+                        <select id="filtro-estado-pedido" aria-label="Filtrar pedidos por estado">
+                            <option value="">Todos</option>
+                            <option value="pagado">Pagado</option>
+                            <option value="enviado">Enviado</option>
+                            <option value="entregado">Entregado</option>
+                            <option value="cancelado">Cancelado</option>
+                        </select>
+                    </label>
+                </div>
+                <p id="pedidos-admin-mensaje" role="status" style="min-height:1.2em; color:#555;"></p>
+                <table>
+                    <thead><tr><th>Folio</th><th>Cliente</th><th>Fecha</th><th>Piezas</th><th>Total</th><th>Estado</th><th>Acción</th></tr></thead>
+                    <tbody id="tabla-pedidos-body"></tbody>
+                </table>
+            </div>
+        </div>
+
     </main>
 
     <div id="modal-usuario" class="modal-overlay">
@@ -230,6 +255,7 @@
     
     <script src="js/usuarios.js"></script>
     <script src="js/roles.js"></script>
+    <script src="js/pedidos-admin.js"></script>
     
     <script>
         function abrirModalUsuario() {

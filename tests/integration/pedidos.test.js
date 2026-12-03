@@ -93,3 +93,74 @@ describe('Checkout y pedidos', () => {
         assert.ok(spans.filter((s) => s.name.startsWith('checkout.')).every((s) => s.parentSpanId === raiz.spanId));
     });
 });
+
+// ---------------------------------------------------------------- RF-13 / CP-14 Gestión de pedidos
+function bdEstados(estadoActual) {
+    return async (sql, params) => {
+        if (sql.startsWith('SELECT id_pedido, estado FROM pedidos')) return estadoActual ? [{ id_pedido: params[0], estado: estadoActual }] : [];
+        if (sql.startsWith('UPDATE')) return { affectedRows: 1 };
+        if (sql.includes('FROM pedidos p') && sql.includes('JOIN clientes c')) {
+            return [{ id_pedido: 7, total: '1798.00', estado: 'pagado', fecha_pedido: '2026-12-03T16:51:47Z', email: 'cliente@onach.test', piezas: 2 }];
+        }
+        return [];
+    };
+}
+
+describe('Gestión de pedidos (RF-13)', () => {
+    let api;
+    before(async () => { api = await t.iniciar(); });
+    after(async () => { await api.cerrar(); });
+    beforeEach(() => t.limpiar());
+
+    test('CP-14 el administrador lista los pedidos con folio, cliente y estados siguientes', async () => {
+        t.setDb(bdEstados());
+        const r = await api.request('GET', '/api/admin/orders', { token: token('admin', 1) });
+        assert.equal(r.status, 200, r.text);
+        assert.equal(r.body[0].folio, 'ONC-000007');
+        assert.equal(r.body[0].cliente, 'cliente@onach.test');
+        assert.deepEqual(r.body[0].siguientes, ['enviado', 'cancelado']);
+    });
+
+    test('CP-14 pagado → enviado: 200, se actualiza dentro de una transacción', async () => {
+        t.setDb(bdEstados('pagado'));
+        const r = await api.request('PATCH', '/api/admin/orders/7/estado', { token: token('admin', 1), body: { estado: 'enviado' } });
+        assert.equal(r.status, 200, r.text);
+        assert.deepEqual([r.body.anterior, r.body.estado], ['pagado', 'enviado']);
+        assert.deepEqual(r.body.siguientes, ['entregado']);
+        const sqls = t.consultas.map((q) => q.sql);
+        assert.equal(sqls[0], 'BEGIN');
+        assert.ok(sqls.includes('COMMIT'));
+        assert.ok(t.consultas.some((q) => q.sql.startsWith('UPDATE pedidos SET estado') && q.params[0] === 'enviado'));
+        assert.ok(!t.consultas.some((q) => q.sql.includes('v.stock = v.stock +')), 'enviar no devuelve inventario');
+    });
+
+    test('CP-14 cancelar un pedido pagado devuelve las piezas al inventario', async () => {
+        t.setDb(bdEstados('pagado'));
+        const r = await api.request('PATCH', '/api/admin/orders/7/estado', { token: token('admin', 1), body: { estado: 'cancelado' } });
+        assert.equal(r.status, 200, r.text);
+        assert.ok(t.consultas.some((q) => q.sql.includes('v.stock = v.stock + d.cantidad') && q.params[0] === 7));
+    });
+
+    test('CP-14 transición inválida (entregado → enviado): 409 y ROLLBACK', async () => {
+        t.setDb(bdEstados('entregado'));
+        const r = await api.request('PATCH', '/api/admin/orders/7/estado', { token: token('admin', 1), body: { estado: 'enviado' } });
+        assert.equal(r.status, 409);
+        assert.match(r.body.error, /entregado.*enviado/);
+        assert.ok(t.consultas.some((q) => q.sql === 'ROLLBACK'));
+        assert.ok(!t.consultas.some((q) => q.sql.startsWith('UPDATE pedidos')));
+    });
+
+    test('CP-14 pedido inexistente 404; estado desconocido 400', async () => {
+        t.setDb(bdEstados(null));
+        const r404 = await api.request('PATCH', '/api/admin/orders/999/estado', { token: token('admin', 1), body: { estado: 'enviado' } });
+        assert.equal(r404.status, 404);
+        const r400 = await api.request('PATCH', '/api/admin/orders/7/estado', { token: token('admin', 1), body: { estado: 'perdido' } });
+        assert.equal(r400.status, 400);
+    });
+
+    test('CP-14 un cliente no puede ver ni cambiar pedidos ajenos: 403', async () => {
+        const l = await api.request('GET', '/api/admin/orders', { token: token('cliente', 42) });
+        const c = await api.request('PATCH', '/api/admin/orders/7/estado', { token: token('cliente', 42), body: { estado: 'cancelado' } });
+        assert.deepEqual([l.status, c.status], [403, 403]);
+    });
+});

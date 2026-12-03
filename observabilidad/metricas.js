@@ -66,6 +66,7 @@ const metricas = {
     logins: contador('onach_logins_total', 'Intentos de inicio de sesión por resultado'),
     pedidos: contador('onach_orders_total', 'Pedidos procesados por resultado'),
     ventas: contador('onach_orders_revenue_mxn_total', 'Importe acumulado de pedidos pagados (MXN)'),
+    cambiosEstado: contador('onach_order_status_changes_total', 'Cambios de estado de pedidos por estado destino'),
     enCurso: (() => { let n = 0; medidor('onach_http_requests_in_flight', 'Peticiones en curso', () => n); return { inc: () => n++, dec: () => n-- }; })()
 };
 medidor('onach_process_uptime_seconds', 'Tiempo en ejecución del proceso', () => Math.round(process.uptime()));
