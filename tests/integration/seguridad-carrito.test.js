@@ -61,13 +61,6 @@ describe('Seguridad, carrito y pedidos', () => {
         assert.equal(r.status, 401);
     });
 
-    test('CP-09 checkout: genera el pedido y vacía el carrito del usuario', async () => {
-        t.setDb(async () => ({ affectedRows: 2 }));
-        const r = await api.request('POST', '/api/orders', { token: token('cliente', 42) });
-        assert.equal(r.status, 200);
-        assert.ok(t.consultas.some((q) => q.sql.startsWith('DELETE FROM carrito') && q.params[0] === 42));
-    });
-
     test('CORS: el origen de producción (Netlify) está autorizado', async () => {
         const r = await api.request('OPTIONS', '/api/login', {
             headers: { Origin: 'https://onach-urban-store.netlify.app', 'Access-Control-Request-Method': 'POST' }

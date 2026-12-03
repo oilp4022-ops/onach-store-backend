@@ -51,11 +51,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 btnPlaceOrder.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Procesando pago...';
 
                 try {
-                    await API.request('/orders', 'POST', { total: subtotal + shipping });
-                    alert("¡Pedido realizado con éxito! Gracias por tu compra en Onach Urban Store.");
+                    const r = await API.request('/orders', 'POST');
+                    alert(`¡Pedido ${r.pedido ? 'ONC-' + String(r.pedido.id).padStart(6, '0') + ' ' : ''}realizado con éxito! Gracias por tu compra en Onach Urban Store.`);
                     window.location.href = 'index.html'; // Lo regresamos al inicio
                 } catch (err) {
-                    alert("Hubo un error al procesar el pedido.");
+                    alert(err.message || "Hubo un error al procesar el pedido.");
                     btnPlaceOrder.disabled = false;
                     btnPlaceOrder.textContent = "Realizar Pedido";
                 }
