@@ -4,3 +4,8 @@ coverage/
 playwright-report/
 test-results/
 *.log
+dist/
+resultados-entorno/
+netlify.json
+.netlify/
+.lighthouseci/
