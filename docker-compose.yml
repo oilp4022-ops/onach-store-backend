@@ -1,9 +1,47 @@
+# Entorno de liberación local / de pruebas: MySQL 8 + migración + API.
+#   docker compose up -d --wait        (o scripts/generar-entorno.sh)
+# Las variables tienen valores de prueba por defecto; nunca usar en producción.
 services:
-  onach-api:
-    build: .
-    container_name: onach-api
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-onach_pruebas}
+      MYSQL_DATABASE: ${DB_NAME:-onachus}
     ports:
-      - "3006:3006"
-    env_file:
-      - .env
+      - "${DB_PORT_HOST:-3307}:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${DB_PASSWORD:-onach_pruebas}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  migrar:
+    image: ${API_IMAGE:-onach-api:local}
+    build: .
+    command: ["node", "scripts/migrar-bd.js"]
+    environment: &api_env
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ${DB_PASSWORD:-onach_pruebas}
+      DB_NAME: ${DB_NAME:-onachus}
+      SEED_DEMO: ${SEED_DEMO:-true}
+      JWT_SECRET: ${JWT_SECRET:-secreto-del-entorno-de-pruebas}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-log}
+      RECAPTCHA_SECRET: ${RECAPTCHA_SECRET:-}
+      APP_ENV: ${APP_ENV:-pruebas}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: ${API_IMAGE:-onach-api:local}
+    build: .
+    environment: *api_env
+    ports:
+      - "${API_PORT:-3006}:3006"
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
     restart: unless-stopped
