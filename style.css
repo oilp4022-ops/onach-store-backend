@@ -417,3 +417,14 @@ img { max-width: 100%; height: auto; }
     /* El contador del carrito sobresalía 10 px del borde derecho en móviles (E2E-05). */
     .cart-count { right: 0; }
 }
+
+/* ===== Accesibilidad (Lighthouse a11y, Unidad III) ===== */
+/* Contraste WCAG AA: blanco sobre #c2185b = 5.87:1 (antes #eb5683 = 3.39:1) */
+.button-shop { background-color: #c2185b; }
+.button-shop:hover { background-color: #a31545; }
+/* Tamaño mínimo de objetivos táctiles (WCAG 2.2, 24x24 px) */
+.footer-links li { margin: 4px 0; }
+.footer-links a { display: inline-block; min-height: 24px; line-height: 24px; padding: 2px 0; }
+.footer-social a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-right: 8px; }
+.dropdown-content a { display: block; min-height: 24px; line-height: 24px; }
+.cart-button { min-width: 44px; min-height: 44px; }
