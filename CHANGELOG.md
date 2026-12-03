@@ -4,8 +4,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 
 ## [Sin liberar]
 
+## [1.0.0] — 2026-12-03 · Unidad III (liberación, despliegue y monitoreo)
+
+### Agregado
+- Pipeline de liberación y despliegue continuo (`.github/workflows/cd.yml`): imagen Docker inmutable en GHCR → entorno de pruebas efímero (MySQL 8 real) → preproducción automática desde `develop` → producción con etiqueta `vX.Y.Z` y aprobación manual → rollback por etiqueta de imagen.
+- Entornos de preproducción y producción en Render (imagen Docker) + TiDB Cloud (MySQL compatible, TLS) + Netlify; definidos como código en `render.yaml` y `netlify.toml`.
+- Scripts de entorno: `generar-entorno.sh`, `migrar-bd.js`, `pruebas-entorno.sh`, `smoke.js`, `esperar-despliegue.js`, `desplegar-render.sh`, `desplegar-netlify.sh`, `empaquetar-frontend.sh`.
+- Esquema completo de base de datos (13 tablas), catálogo semilla y usuarios demo solo para pruebas.
+- Observabilidad sin dependencias: métricas Prometheus en `/api/metrics`, logs JSON con `traceId`, trazas W3C `traceparent` en `/api/traces`.
+- Checkout transaccional con validación de existencias, historial "Mis pedidos" y traza `checkout` con 5 spans.
+- Monitor sintético programado cada 15 min (`monitor.yml`), prueba de carga k6 con umbrales de SLO y auditoría Lighthouse en preproducción.
+- Configuración del frontend por entorno (`js/config.js`).
+
 ### Corregido
 - Las tarjetas de producto del inicio leían `image` y la API devuelve `imagen_url` (imágenes rotas). Detectado por E2E-02.
+- Accesibilidad (Lighthouse 0.71 en inicio): nombres accesibles en botones y enlaces de iconos, contraste AA del botón "Comprar Ahora" (3.39:1 → 5.87:1) y tamaño mínimo de objetivos táctiles.
+- `recuperar.html` apuntaba a `localhost`; ahora usa la API del entorno.
 
 ## [0.2.1] — 2026-11-04 · Hotfix
 
