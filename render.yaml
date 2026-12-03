@@ -34,7 +34,8 @@ services:
     name: onach-api
     runtime: image
     image:
-      url: ghcr.io/oilp4022-ops/onach-api:latest
+      # Etiqueta inicial existente; cada liberación despliega su versión (imgURL=...:X.Y.Z) por deploy hook
+      url: ghcr.io/oilp4022-ops/onach-api:develop
     plan: free
     region: oregon
     healthCheckPath: /api/health
