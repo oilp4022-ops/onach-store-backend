@@ -17,7 +17,9 @@ router.get('/health', async (req, res) => {
     const ok = database === 'up';
     res.status(ok ? 200 : 503).json({
         status: ok ? 'ok' : 'degraded',
-        version: pkg.version,
+        version: process.env.APP_VERSION || pkg.version,
+        commit: (process.env.GIT_SHA || 'local').slice(0, 7),
+        env: process.env.APP_ENV || 'local',
         uptime: Math.round(process.uptime()),
         database,
         responseTimeMs: Date.now() - inicio,

@@ -1,5 +1,6 @@
 const mysql = require('mysql2/promise');
 require('dotenv').config({ quiet: true });
+const metricas = () => require('./observabilidad/metricas');
 
 /**
  * Configuración de conexión según el entorno (local, pruebas, preproducción, producción).
@@ -42,8 +43,17 @@ class Database {
     }
 
     async query(sql, params) {
-        const [results] = await this.pool.execute(sql, params);
-        return results;
+        const inicio = process.hrtime.bigint();
+        const operacion = String(sql).trim().split(/\s+/)[0].toUpperCase();
+        try {
+            const [results] = await this.pool.execute(sql, params);
+            return results;
+        } catch (err) {
+            metricas().dbErrores.inc({ operation: operacion, code: err.code || 'desconocido' });
+            throw err;
+        } finally {
+            metricas().dbDuracion.observe({ operation: operacion }, Number(process.hrtime.bigint() - inicio) / 1e9);
+        }
     }
 
     /**
